@@ -124,19 +124,57 @@ function accessTokenRole(accessToken: string): Role | null {
 
 let refreshTask: Promise<boolean> | null = null
 async function refreshSession(): Promise<boolean> {
-  const session = readSession()
-  if (!session?.refreshToken) return false
+  const startingSession = readSession()
+  if (!startingSession?.refreshToken) return false
   if (!refreshTask) {
-    refreshTask = fetch(`${API_URL}/api/v1/auth/refresh`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    }).then(async response => {
-      if (!response.ok) { writeSession(null); return false }
-      const envelope = await response.json()
-      if (!envelope.success || !envelope.data) { writeSession(null); return false }
-      writeSession(envelope.data as Session)
-      return true
-    }).catch(() => false).finally(() => { refreshTask = null })
+    const clearExpiredSession = () => {
+      writeSession(null)
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('plutonea:session-expired'))
+    }
+    const rotate = async () => {
+      // A different browser tab may have already rotated this token while this
+      // tab was waiting for the refresh lock. Reuse that newer session instead
+      // of submitting the now-revoked token a second time.
+      const current = readSession()
+      if (!current?.refreshToken) return false
+      if (current.refreshToken !== startingSession.refreshToken) return true
+
+      try {
+        const response = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: startingSession.refreshToken }),
+        })
+        if (!response.ok) {
+          const latest = readSession()
+          if (latest?.refreshToken && latest.refreshToken !== startingSession.refreshToken) return true
+          clearExpiredSession()
+          return false
+        }
+        const envelope = await response.json()
+        if (!envelope.success || !envelope.data) {
+          const latest = readSession()
+          if (latest?.refreshToken && latest.refreshToken !== startingSession.refreshToken) return true
+          clearExpiredSession()
+          return false
+        }
+        // Do not resurrect a session if the user logged out or signed into a
+        // different account while the refresh request was in flight.
+        const latest = readSession()
+        if (!latest?.refreshToken) return false
+        if (latest.refreshToken !== startingSession.refreshToken) return true
+        writeSession(envelope.data as Session)
+        return true
+      } catch {
+        // Network errors are temporary and must not erase a valid session.
+        return false
+      }
+    }
+
+    const lockManager = typeof navigator !== 'undefined' ? navigator.locks : undefined
+    const refreshOperation = lockManager
+      ? lockManager.request('plutonea-auth-refresh', rotate)
+      : rotate()
+    refreshTask = refreshOperation.finally(() => { refreshTask = null })
   }
   return refreshTask
 }

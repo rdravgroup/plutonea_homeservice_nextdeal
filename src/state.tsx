@@ -64,6 +64,16 @@ export function AppState({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartLine[]>(getGuestCart)
   const [savedAds, setSavedAds] = useState<MarketplaceAd[]>([])
 
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      setUser(null)
+      setSavedAds([])
+      setItems(getGuestCart())
+    }
+    window.addEventListener('plutonea:session-expired', handleExpiredSession)
+    return () => window.removeEventListener('plutonea:session-expired', handleExpiredSession)
+  }, [])
+
   const setCart = (cart: Cart) => setItems(cart.items || [])
   const refreshCart = async () => { if (user) setCart(await endpoints.cart()) }
   const refreshUser = async () => setUser(await endpoints.me())
