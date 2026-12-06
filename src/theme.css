@@ -522,6 +522,79 @@
 .admin-ad-editor .error-banner{margin:0}
 @media(max-width:640px){.admin-ad-editor-scrim{align-items:flex-end;padding:0}.admin-ad-editor{width:100%;max-height:94dvh;padding:19px 17px 0;border-radius:22px 22px 0 0}.admin-ad-editor .modal-heading h2{font-size:1.35rem}.admin-ad-editor-summary{align-items:flex-start;font-size:.78rem}.admin-ad-editor-form{gap:11px;padding-right:1px}.admin-ad-edit-section{gap:11px;padding:13px;border-radius:14px}.admin-ad-edit-fields{grid-template-columns:minmax(0,1fr);gap:10px}.admin-ad-edit-wide{grid-column:auto}.admin-ad-editor-actions{margin:0 -17px;padding:11px 17px calc(12px + env(safe-area-inset-bottom))}.admin-ad-editor-actions .button{flex:1}}
 
+/* Marketplace photo upload and Admin photo-tool switches. */
+.nextdeal-device-upload{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:7px 10px;white-space:nowrap;cursor:pointer}
+.nextdeal-device-upload input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap}
+.nextdeal-device-upload:focus-within{outline:2px solid var(--accent-strong);outline-offset:2px}
+.image-crop-scrim{z-index:1200;align-items:center;padding:18px;background:rgba(17,22,19,.68);backdrop-filter:blur(4px)}
+.image-crop-dialog{display:grid;gap:14px;width:min(620px,calc(100vw - 32px));max-height:min(92dvh,850px);overflow-y:auto;padding:22px;border-radius:22px}
+.image-crop-dialog .modal-heading{margin:0}
+.image-crop-dialog .modal-subtitle{margin:0;color:var(--muted);font-size:.86rem;line-height:1.5}
+.image-crop-frame{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border:2px solid var(--surface);border-radius:14px;background:#171a18;box-shadow:0 0 0 1px var(--line);touch-action:none;cursor:grab;user-select:none}
+.image-crop-frame.is-dragging{cursor:grabbing}
+.image-crop-frame>img{position:absolute;display:block;max-width:none;max-height:none;object-fit:fill;pointer-events:none;user-select:none}
+.image-crop-frame-line{position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.image-crop-zoom{display:grid;grid-template-columns:auto minmax(0,1fr) 48px;align-items:center;gap:12px;color:var(--ink);font-size:.86rem;font-weight:700}
+.image-crop-zoom input{width:100%;accent-color:var(--accent-strong)}
+.image-crop-zoom span{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.image-crop-dialog>.review-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:0}
+.marketplace-media-settings{display:grid;gap:16px;margin-bottom:16px;border:1px solid var(--line);background:linear-gradient(145deg,var(--surface),var(--surface-soft))}
+.marketplace-media-settings .panel-title-row{align-items:center}
+.marketplace-media-settings .panel-title-row h2{margin:5px 0}
+.marketplace-media-settings .panel-title-row p{max-width:680px;margin:0;color:var(--muted);font-size:.87rem;line-height:1.5}
+.marketplace-media-settings .panel-title-row>.button{min-height:43px;border-radius:11px}
+.marketplace-media-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.marketplace-media-option{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:11px;min-width:0;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer}
+.marketplace-media-option>input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent-strong)}
+.marketplace-media-option>span{display:grid;gap:5px;min-width:0}
+.marketplace-media-option strong{color:var(--ink);font-size:.9rem}
+.marketplace-media-option small{color:var(--muted);font-size:.78rem;line-height:1.45}
+.marketplace-media-option>b{padding:4px 8px;border-radius:999px;font-size:.68rem;white-space:nowrap}
+.media-enabled{background:var(--accent-soft);color:var(--green)}
+.media-disabled{background:var(--surface-soft);color:var(--muted)}
+.marketplace-media-always-on{margin:0;padding:12px 14px;border:1px solid var(--accent-border);border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:.82rem;line-height:1.5}
+.marketplace-media-saved{margin:0;color:var(--green);font-size:.83rem;font-weight:700}
+@media(max-width:640px){.nextdeal-photo-link-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.nextdeal-photo-link-row>label{grid-column:1/-1}.nextdeal-photo-link-row>button,.nextdeal-photo-link-row>.nextdeal-device-upload{width:100%;min-width:0;padding-inline:6px;font-size:.76rem}.image-crop-scrim{align-items:flex-end;padding:0}.image-crop-dialog{width:100%;max-height:94dvh;padding:18px 16px calc(14px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}.image-crop-dialog .modal-heading h2{font-size:1.3rem}.image-crop-dialog>.review-actions .button{flex:1}.marketplace-media-settings .panel-title-row{align-items:stretch;flex-direction:column}.marketplace-media-settings .panel-title-row>.button{width:100%}.marketplace-media-options{grid-template-columns:1fr}.marketplace-media-option{grid-template-columns:22px minmax(0,1fr)}.marketplace-media-option>b{grid-column:2;justify-self:start}}
+
+/* Photo manager: one clear source toolbar and a visual gallery instead of repeated URL rows. */
+.nextdeal-photo-manager{display:grid;gap:14px;min-width:0}
+.nextdeal-photo-manager-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nextdeal-photo-manager-heading>div{display:grid;gap:3px}
+.nextdeal-photo-manager-heading strong{color:var(--ink);font-size:.94rem}
+.nextdeal-photo-manager-heading small{color:var(--muted);font-size:.78rem;font-weight:450}
+.nextdeal-photo-count{padding:5px 9px;border:1px solid var(--accent-border);border-radius:999px;background:var(--accent-soft);color:var(--green);font-size:.75rem;font-weight:800;font-variant-numeric:tabular-nums}
+.nextdeal-photo-actions{display:flex;flex-wrap:wrap;gap:9px}
+.nextdeal-photo-actions .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:43px;border-radius:11px}
+.nextdeal-photo-actions .button svg{flex:none}
+.nextdeal-photo-manager .nextdeal-device-upload input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap}
+.nextdeal-photo-manager .nextdeal-device-upload:focus-within{outline:2px solid var(--accent-strong);outline-offset:2px}
+.nextdeal-url-entry{display:grid;gap:10px;padding:13px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
+.nextdeal-url-entry>label{display:grid;gap:6px;color:var(--ink);font-size:.83rem;font-weight:700}
+.nextdeal-url-entry>label small,.nextdeal-url-entry>div>small{color:var(--muted);font-size:.75rem;font-weight:450;line-height:1.45}
+.nextdeal-url-entry textarea{box-sizing:border-box;width:100%;min-height:78px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:.84rem;resize:vertical}
+.nextdeal-url-entry>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nextdeal-url-entry>div .button{display:inline-flex;align-items:center;gap:7px;min-height:38px;flex:none;padding:0 13px;border-radius:10px}
+.nextdeal-upload-queue{display:flex;align-items:center;gap:11px;padding:11px 13px;border:1px solid var(--accent-border);border-radius:12px;background:var(--accent-soft)}
+.nextdeal-upload-queue-icon{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;background:var(--surface);color:var(--green)}
+.nextdeal-upload-queue>span:nth-child(2){display:grid;gap:3px;min-width:0;flex:1}
+.nextdeal-upload-queue strong{color:var(--ink);font-size:.81rem}
+.nextdeal-upload-queue small{color:var(--muted);font-size:.75rem;line-height:1.4}
+.nextdeal-upload-queue>button{padding:7px;border:0;background:transparent;color:var(--green);font:inherit;font-size:.76rem;font-weight:750;cursor:pointer}
+.nextdeal-photo-gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.nextdeal-photo-tile{position:relative;overflow:hidden;aspect-ratio:1;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft)}
+.nextdeal-photo-tile>img,.nextdeal-photo-tile>.nextdeal-image-placeholder{display:block;width:100%;height:100%;min-height:0;object-fit:cover}
+.nextdeal-photo-tile-index{position:absolute;left:7px;bottom:7px;max-width:calc(100% - 54px);overflow:hidden;padding:5px 7px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:rgba(24,29,27,.74);color:#fff;font-size:.66rem;font-weight:750;text-overflow:ellipsis;white-space:nowrap;backdrop-filter:blur(6px)}
+.nextdeal-photo-tile-actions{position:absolute;inset:7px 7px auto auto;display:flex;align-items:center;gap:5px}
+.nextdeal-photo-tile-actions button{display:grid;place-items:center;min-width:30px;height:30px;padding:0 8px;border:1px solid rgba(255,255,255,.68);border-radius:999px;background:rgba(255,255,255,.94);color:#26362f;font:inherit;font-size:.66rem;font-weight:750;box-shadow:0 2px 7px rgba(0,0,0,.12);cursor:pointer}
+.nextdeal-photo-tile-actions .nextdeal-photo-delete{width:30px;padding:0;color:#9d312a}
+.nextdeal-photo-empty{display:grid;justify-items:center;gap:6px;padding:25px 16px;border:1px dashed var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 75%,var(--surface-soft));color:var(--muted);text-align:center}
+.nextdeal-photo-empty>svg{margin-bottom:2px;color:var(--green)}
+.nextdeal-photo-empty strong{color:var(--ink);font-size:.86rem}
+.nextdeal-photo-empty>span{max-width:380px;font-size:.77rem;line-height:1.45}
+.nextdeal-photo-manager>.nextdeal-drive-note{color:var(--muted);font-size:.76rem;line-height:1.45}
+.nextdeal-photo-manager .nextdeal-picker-error{display:block;padding:9px 11px;border:1px solid color-mix(in srgb,#a33b32 22%,transparent);border-radius:10px;background:color-mix(in srgb,#a33b32 7%,var(--surface));color:#a33b32}
+@media(max-width:560px){.nextdeal-photo-actions{display:grid;grid-template-columns:1fr}.nextdeal-photo-actions .button{width:100%}.nextdeal-photo-gallery{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.nextdeal-photo-tile{border-radius:10px}.nextdeal-photo-tile-actions{inset:5px 5px auto auto}.nextdeal-photo-tile-actions button{min-width:28px;height:28px;padding-inline:7px;font-size:.61rem}.nextdeal-photo-tile-actions .nextdeal-photo-delete{width:28px;padding:0}.nextdeal-photo-tile-index{left:5px;bottom:5px;padding:4px 6px;font-size:.6rem}.nextdeal-upload-queue{align-items:flex-start;flex-wrap:wrap}.nextdeal-upload-queue>button{margin-left:47px;padding-left:0}.nextdeal-url-entry>div{align-items:flex-start;flex-direction:column}.nextdeal-url-entry>div .button{width:100%}}
+
 /* Admin workspace navigation and controls: clear hierarchy across all operations tabs. */
 .admin-tabs{display:flex;align-items:stretch;gap:7px;margin:20px 0 16px;padding:6px;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--surface-soft);scrollbar-width:thin}
 .admin-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;flex:1 0 auto;min-height:46px;padding:0 15px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--muted);font-size:.84rem;font-weight:700;white-space:nowrap;cursor:pointer;transition:background .16s,color .16s,border-color .16s,box-shadow .16s}

@@ -19,6 +19,8 @@ export type CurrentUser = {
 export type MobileVerificationStatus = { isVerified: boolean; mobileNumber: string; provider: 'Disabled' | 'WhatsApp'; verificationStatus?: string | null; codeExpiresAtUtc?: string | null }
 export type MobileVerificationStart = { isVerified: boolean; mobileNumber: string; verificationCode: string; whatsappLink: string; codeExpiresAtUtc: string }
 export type MobileVerificationSettings = { provider: 'Disabled' | 'WhatsApp'; businessWhatsAppNumber: string; webhookVerifyTokenConfigured: boolean; appSecretConfigured: boolean; codeExpiryMinutes: number }
+export type MarketplaceMediaOptions = { googleDrivePickerEnabled: boolean; serverUploadEnabled: boolean }
+export type MarketplaceImageUpload = { url: string; bytes: number }
 export type City = { id: string; name: string; slug: string; centerLat: number; centerLng: number }
 export type PlaceSearchResult = { displayName: string; lat: number; lng: number; city?: string | null; state?: string | null; postcode?: string | null }
 export type Category = { id: string; name: string; slug: string; iconUrl?: string | null; sortOrder: number }
@@ -181,12 +183,13 @@ async function refreshSession(): Promise<boolean> {
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown; auth?: boolean; retry?: boolean; headers?: Record<string, string> } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  if (options.body !== undefined && !isFormData) headers['Content-Type'] = 'application/json'
   const session = readSession()
   if (options.auth !== false && session?.accessToken) headers.Authorization = `Bearer ${session.accessToken}`
   let response = await fetch(`${API_URL}${path}`, {
     method: options.method || 'GET', headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: options.body === undefined ? undefined : isFormData ? options.body as FormData : JSON.stringify(options.body),
   })
   const canRefreshForRequest = path !== '/api/v1/auth/refresh' && path !== '/api/v1/auth/logout'
   if (response.status === 401 && options.auth !== false && options.retry !== false && canRefreshForRequest) {
@@ -235,6 +238,9 @@ export const endpoints = {
   removeMarketplaceFavorite: (id: string) => api<void>(`/api/v1/marketplace/ads/${id}/favorite`, { method: 'DELETE' }),
   myMarketplaceAds: () => api<MarketplaceAd[]>('/api/v1/marketplace/my-ads'),
   createMarketplaceAd: (ad: MarketplaceAdInput) => api<MarketplaceAd>('/api/v1/marketplace/ads', { method: 'POST', body: ad }),
+  marketplaceMediaOptions: () => api<MarketplaceMediaOptions>('/api/v1/marketplace/media-settings', { auth: false }),
+  uploadMarketplaceImage: (form: FormData) => api<MarketplaceImageUpload>('/api/v1/marketplace/images', { method: 'POST', body: form }),
+  deleteMarketplaceImage: (url: string) => api<void>('/api/v1/marketplace/images', { method: 'DELETE', body: { url } }),
   updateMarketplaceAd: (id: string, ad: MarketplaceAdInput) => api<MarketplaceAd>(`/api/v1/marketplace/ads/${id}`, { method: 'PUT', body: ad }),
   setMarketplaceAdStatus: (id: string, status: string) => api<void>(`/api/v1/marketplace/ads/${id}/status`, { method: 'POST', body: { status } }),
   startMarketplaceConversation: (id: string, message: string) => api<MarketplaceConversation>(`/api/v1/marketplace/ads/${id}/conversations`, { method: 'POST', body: { message } }),
@@ -247,6 +253,8 @@ export const endpoints = {
   respondToTestDrive: (id: string, status: 'Accepted' | 'Declined') => api<void>(`/api/v1/marketplace/seller/test-drives/${id}/status`, { method: 'POST', body: { status } }),
   myTestDrives: () => api<MarketplaceRequest[]>('/api/v1/marketplace/my-test-drives'),
   adminMarketplaceAds: (status?: string) => api<MarketplaceAd[]>(`/api/v1/admin/marketplace/ads?${new URLSearchParams({ ...(status ? { status } : {}) })}`),
+  adminMarketplaceMediaOptions: () => api<MarketplaceMediaOptions>('/api/v1/admin/marketplace/media-settings'),
+  saveAdminMarketplaceMediaOptions: (value: MarketplaceMediaOptions) => api<MarketplaceMediaOptions>('/api/v1/admin/marketplace/media-settings', { method: 'PUT', body: value }),
   adminUpdateMarketplaceAd: (id: string, ad: MarketplaceAdInput) => api<MarketplaceAd>(`/api/v1/admin/marketplace/ads/${id}`, { method: 'PUT', body: ad }),
   reviewMarketplaceAd: (id: string, approve: boolean, note?: string) => api<MarketplaceAd>(`/api/v1/admin/marketplace/ads/${id}/review`, { method: 'POST', body: { approve, note } }),
   cart: () => api<Cart>('/api/v1/cart'),

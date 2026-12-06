@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChevronDown, Heart, MapPin, MessageCircle, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
-import { endpoints, type MarketplaceAd, type MarketplaceAdInput } from './api'
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChevronDown, Heart, ImagePlus, Link2, MapPin, MessageCircle, Plus, Search, SlidersHorizontal, Upload, X } from 'lucide-react'
+import { endpoints, type MarketplaceAd, type MarketplaceAdInput, type MarketplaceMediaOptions } from './api'
 import { useAuth, useWishlist } from './state'
 import { getDealCategory, nextDealCategories, type DealField } from './nextDealTaxonomy'
 
 const money = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`
+export const MAX_AD_PHOTOS = 11
 const currentCity = () => { try { return JSON.parse(localStorage.getItem('plutonea.city') || localStorage.getItem('haven.city') || 'null') as { id: string; name: string } | null } catch { return null } }
 
 export function normalizeDriveImageUrl(value: string) {
@@ -103,10 +104,77 @@ function loadGoogleScript(src: string) {
 export function PhotoLinksInput({ values, onChange, idPrefix = 'ad-photo' }: { values: string[]; onChange: (values: string[]) => void; idPrefix?: string }) {
   const [pickerError, setPickerError] = useState('')
   const [pickerBusy, setPickerBusy] = useState(false)
-  const update = (index: number, value: string) => onChange(values.map((item, i) => i === index ? value : item))
-  const remove = (index: number) => onChange(values.length > 1 ? values.filter((_, i) => i !== index) : [''])
-  const previews = values.map(normalizeDriveImageUrl).filter(Boolean)
-  const openDrivePicker = async (targetIndex: number) => {
+  const [uploadError, setUploadError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [cropUrl, setCropUrl] = useState<string | null>(null)
+  const [urlEntryOpen, setUrlEntryOpen] = useState(false)
+  const [urlDraft, setUrlDraft] = useState('')
+  const [mediaOptions, setMediaOptions] = useState<MarketplaceMediaOptions | null>(null)
+  useEffect(() => { let alive = true; endpoints.marketplaceMediaOptions().then(value => { if (alive) setMediaOptions(value) }).catch(() => { if (alive) setUploadError('Photo options could not load. You can still paste a public image URL.') }); return () => { alive = false } }, [])
+  const photos = values.map((url, index) => ({ url, index })).filter(photo => photo.url.trim())
+  const photoCount = photos.length
+  const currentFile = pendingFiles[0]
+  useEffect(() => {
+    if (!currentFile) { setCropUrl(null); return }
+    const objectUrl = URL.createObjectURL(currentFile)
+    setCropUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [currentFile])
+
+  const addImageUrls = (candidates: string[]) => {
+    const normalized = candidates.map(normalizeDriveImageUrl)
+    const invalidCount = normalized.filter(url => !url).length
+    const clean = normalized.filter(Boolean)
+    const available = Math.max(0, MAX_AD_PHOTOS - photoCount)
+    const accepted = clean.slice(0, available)
+    if (accepted.length) onChange([...photos.map(photo => photo.url), ...accepted])
+    if (invalidCount) setUploadError(`${invalidCount} link${invalidCount === 1 ? '' : 's'} could not be used. Check that each is a complete public image or Google Drive link.`)
+    else if (clean.length > available) setUploadError(`Added ${available} photo${available === 1 ? '' : 's'}; each ad can have up to ${MAX_AD_PHOTOS}. Remove a photo to add more.`)
+    else setUploadError('')
+  }
+  const remove = (index: number) => onChange(photos.filter(photo => photo.index !== index).map(photo => photo.url))
+  const setCover = (index: number) => {
+    const ordered = photos.map(photo => photo.url)
+    const [cover] = ordered.splice(index, 1)
+    if (cover) onChange([cover, ...ordered])
+  }
+  const addUrlLinks = () => {
+    const entries = urlDraft.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
+    if (!entries.length) { setUploadError('Paste one public image link, or several links on separate lines.'); return }
+    addImageUrls(entries)
+    setUrlDraft('')
+    setUrlEntryOpen(false)
+  }
+  const chooseDeviceImages = (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (!selected.length) return
+    setUploadError('')
+    if (pendingFiles.length) { setUploadError('Finish or skip the current photo selection before choosing more.'); return }
+    const valid = selected.filter(file => file.type.startsWith('image/') && file.size <= 25 * 1024 * 1024)
+    const invalidCount = selected.length - valid.length
+    const available = Math.max(0, MAX_AD_PHOTOS - photoCount)
+    const accepted = valid.slice(0, available)
+    if (!accepted.length) { setUploadError(available ? 'Choose image files smaller than 25 MB each.' : `This ad already has ${MAX_AD_PHOTOS} photos. Remove one before adding more.`); return }
+    setPendingFiles(accepted)
+    if (invalidCount || valid.length > available) setUploadError(`${accepted.length} photo${accepted.length === 1 ? '' : 's'} queued. ${invalidCount ? `${invalidCount} unsupported or over-25 MB file${invalidCount === 1 ? ' was' : 's were'} skipped. ` : ''}${valid.length > available ? `The ad limit is ${MAX_AD_PHOTOS} photos.` : ''}`)
+  }
+  const uploadCroppedImage = async (blob: Blob) => {
+    if (!currentFile) return
+    setUploading(true); setUploadError('')
+    try {
+      const form = new FormData()
+      form.append('image', blob, blob.type === 'image/webp' ? 'plutonea-photo.webp' : 'plutonea-photo.jpg')
+      const result = await endpoints.uploadMarketplaceImage(form)
+      onChange([...photos.map(photo => photo.url), result.url])
+      setPendingFiles(current => current.slice(1))
+    } catch (error) { setUploadError((error as Error).message) }
+    finally { setUploading(false) }
+  }
+  const skipCurrentFile = () => setPendingFiles(current => current.slice(1))
+  const openDrivePicker = async () => {
+    if (!mediaOptions?.googleDrivePickerEnabled) return
     const clientId = import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID as string | undefined
     const apiKey = import.meta.env.VITE_GOOGLE_PICKER_API_KEY as string | undefined
     // Google OAuth web client IDs begin with their Cloud project number, which
@@ -138,10 +206,9 @@ export function PhotoLinksInput({ values, onChange, idPrefix = 'ad-photo' }: { v
                   if (doc.resourceKey) fileUrl.searchParams.set('resourcekey', doc.resourceKey)
                   return fileUrl.toString()
                 })
-                const next = [...values]
-                next[targetIndex] = selected[0]
-                next.splice(targetIndex + 1, 0, ...selected.slice(1))
-                onChange(next.slice(0, 20))
+                const before = photoCount
+                addImageUrls(selected)
+                if (before + selected.length > MAX_AD_PHOTOS) setPickerError(`Only the remaining ${MAX_AD_PHOTOS - before} photo slot${MAX_AD_PHOTOS - before === 1 ? '' : 's'} were added.`)
               }
               setPickerBusy(false)
             })
@@ -152,16 +219,113 @@ export function PhotoLinksInput({ values, onChange, idPrefix = 'ad-photo' }: { v
       tokenClient.requestAccessToken({ prompt: '' })
     } catch (error) { setPickerError((error as Error).message); setPickerBusy(false) }
   }
-  return <div className="nextdeal-photo-link-editor">
-    {values.map((value, index) => <div className="nextdeal-photo-link-row" key={`${idPrefix}-${index}`}>
-      <label htmlFor={`${idPrefix}-${index}`}>Photo link {index + 1}<input id={`${idPrefix}-${index}`} type="url" value={value} onChange={event => update(index, event.target.value)} placeholder="Paste a Google Drive share link or direct image URL" /></label>
-      <button type="button" className="button button-outline nextdeal-drive-browse" onClick={() => void openDrivePicker(index)} disabled={pickerBusy} aria-label={`Browse Google Drive for photo ${index + 1}`}>{pickerBusy ? 'Opening…' : 'Browse Drive'}</button>
-      {values.length > 1 && <button type="button" className="button button-outline nextdeal-photo-remove" onClick={() => remove(index)} aria-label={`Remove photo link ${index + 1}`}><X size={15} /> Remove</button>}
-    </div>)}
-    <button type="button" className="button button-outline nextdeal-photo-add" onClick={() => onChange([...values, ''])} disabled={values.length >= 20}><Plus size={15} /> Add another photo link <span>{values.filter(value => value.trim()).length}/20</span></button>
-    <small className="nextdeal-drive-note">Use <strong>Browse Drive</strong> to select images from Google Drive, or paste a direct image URL. Selected Drive files must be shared as <strong>Anyone with the link · Viewer</strong> so other users can view them.</small>
+  return <div className="nextdeal-photo-manager">
+    <div className="nextdeal-photo-manager-heading"><div><strong>Your photos</strong><small>{photoCount} of {MAX_AD_PHOTOS} added{photoCount ? ' · First photo is the cover' : ''}</small></div><span className="nextdeal-photo-count">{photoCount}/{MAX_AD_PHOTOS}</span></div>
+    <div className="nextdeal-photo-actions">
+      {mediaOptions?.serverUploadEnabled && <label className="button button-dark nextdeal-device-upload"><Upload size={16}/>{pendingFiles.length ? `Preparing ${pendingFiles.length} photo${pendingFiles.length === 1 ? '' : 's'}…` : 'Upload from device'}<input type="file" accept="image/*" multiple onChange={chooseDeviceImages} disabled={uploading || pendingFiles.length > 0 || photoCount >= MAX_AD_PHOTOS} aria-label="Choose one or more photos from this device" /></label>}
+      {mediaOptions?.googleDrivePickerEnabled && <button type="button" className="button button-outline nextdeal-drive-browse" onClick={() => void openDrivePicker()} disabled={pickerBusy || uploading || pendingFiles.length > 0 || photoCount >= MAX_AD_PHOTOS}><ImagePlus size={16}/>{pickerBusy ? 'Opening Drive…' : 'Choose from Google Drive'}</button>}
+      <button type="button" className={`button button-outline nextdeal-url-toggle ${urlEntryOpen ? 'is-open' : ''}`} onClick={() => { setUrlEntryOpen(open => !open); setUploadError('') }} disabled={photoCount >= MAX_AD_PHOTOS}><Link2 size={16}/>{urlEntryOpen ? 'Close link entry' : 'Add image link'}</button>
+    </div>
+    {urlEntryOpen && <div className="nextdeal-url-entry"><label htmlFor={`${idPrefix}-urls`}>Paste public image links <small>One link, or multiple links on separate lines</small><textarea id={`${idPrefix}-urls`} rows={3} value={urlDraft} onChange={event => setUrlDraft(event.target.value)} placeholder="https://…" /></label><div><small>Google Drive images must be shared as “Anyone with the link · Viewer”.</small><button type="button" className="button button-dark" onClick={addUrlLinks}><Plus size={15}/> Add links</button></div></div>}
+    {pendingFiles.length > 0 && <div className="nextdeal-upload-queue" role="status"><span className="nextdeal-upload-queue-icon"><ImagePlus size={18}/></span><span><strong>{pendingFiles.length} photo{pendingFiles.length === 1 ? '' : 's'} in upload queue</strong><small>Crop each photo in turn. We resize and compress before saving it.</small></span><button type="button" onClick={() => setPendingFiles([])} disabled={uploading}>Cancel queue</button></div>}
+    {photos.length > 0 ? <div className="nextdeal-photo-gallery">{photos.map((photo, index) => <article className="nextdeal-photo-tile" key={`${idPrefix}-${photo.url}-${index}`}><DriveImage src={normalizeDriveImageUrl(photo.url)} alt={`Ad photo ${index + 1}`} placeholder="📷"/><span className="nextdeal-photo-tile-index">{index === 0 ? 'Cover photo' : `Photo ${index + 1}`}</span><div className="nextdeal-photo-tile-actions">{index > 0 && <button type="button" onClick={() => setCover(index)}>Set as cover</button>}<button type="button" className="nextdeal-photo-delete" onClick={() => remove(photo.index)} aria-label={`Remove photo ${index + 1}`}><X size={15}/></button></div></article>)}</div> : <div className="nextdeal-photo-empty"><ImagePlus size={25}/><strong>No photos added yet</strong><span>Choose photos from your device, Google Drive, or add a public link.</span></div>}
+    <small className="nextdeal-drive-note">Clear photos help buyers decide. Device photos are cropped and compressed before upload. Maximum {MAX_AD_PHOTOS} photos per ad.</small>
     {pickerError && <small className="nextdeal-picker-error" role="alert">{pickerError}</small>}
-    {previews.length > 0 && <div className="nextdeal-image-preview">{previews.slice(0, 8).map((src, index) => <DriveImage key={`${src}-${index}`} src={src} alt={`Photo preview ${index + 1}`} placeholder="📷" />)}</div>}
+    {uploadError && <small className="nextdeal-picker-error" role="alert">{uploadError}</small>}
+    {currentFile && cropUrl && <ImageCropDialog key={cropUrl} imageUrl={cropUrl} fileName={currentFile.name} busy={uploading} onCancel={skipCurrentFile} onSave={uploadCroppedImage} />}
+  </div>
+}
+
+function ImageCropDialog({ imageUrl, fileName, busy, onCancel, onSave }: { imageUrl: string; fileName: string; busy: boolean; onCancel: () => void; onSave: (blob: Blob) => Promise<void> }) {
+  const frameRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null)
+  const [frame, setFrame] = useState({ width: 0, height: 0 })
+  const [natural, setNatural] = useState({ width: 0, height: 0 })
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const [zoom, setZoom] = useState(1)
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  useEffect(() => {
+    const target = frameRef.current
+    if (!target) return
+    const observer = new ResizeObserver(() => { const rect = target.getBoundingClientRect(); setFrame({ width: rect.width, height: rect.height }) })
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [])
+
+  const fit = natural.width && natural.height && frame.width && frame.height
+    ? Math.max(frame.width / natural.width, frame.height / natural.height) * zoom : 0
+  const imageWidth = natural.width * fit
+  const imageHeight = natural.height * fit
+  const maxX = Math.max(0, (imageWidth - frame.width) / 2)
+  const maxY = Math.max(0, (imageHeight - frame.height) / 2)
+  const safeOffset = { x: Math.max(-maxX, Math.min(maxX, offset.x)), y: Math.max(-maxY, Math.min(maxY, offset.y)) }
+  const imageLeft = (frame.width - imageWidth) / 2 + safeOffset.x
+  const imageTop = (frame.height - imageHeight) / 2 + safeOffset.y
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (busy) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragRef.current = { x: event.clientX, y: event.clientY, offsetX: safeOffset.x, offsetY: safeOffset.y }
+    setDragging(true)
+  }
+  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = dragRef.current
+    if (!start) return
+    setOffset({ x: Math.max(-maxX, Math.min(maxX, start.offsetX + event.clientX - start.x)), y: Math.max(-maxY, Math.min(maxY, start.offsetY + event.clientY - start.y)) })
+  }
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = null; setDragging(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+
+  const cropImage = async () => {
+    const image = imageRef.current
+    if (!image || !frame.width || !frame.height || !natural.width || !natural.height) return
+    if (natural.width * natural.height > 50_000_000) { setError('This photo is too large to process safely. Resize it on your device, then try again.'); return }
+    setError('')
+    const sourceX = Math.max(0, -imageLeft / imageWidth * natural.width)
+    const sourceY = Math.max(0, -imageTop / imageHeight * natural.height)
+    const sourceWidth = Math.min(natural.width - sourceX, frame.width / imageWidth * natural.width)
+    const sourceHeight = Math.min(natural.height - sourceY, frame.height / imageHeight * natural.height)
+    const canvas = document.createElement('canvas')
+    let outputWidth = 1600
+    let outputHeight = 1200
+    canvas.width = outputWidth; canvas.height = outputHeight
+    const context = canvas.getContext('2d')
+    if (!context) { setError('Photo editor could not start. Try another browser.'); return }
+    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high'
+    context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, outputWidth, outputHeight)
+    const encode = (type: string, quality: number) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality))
+    let output = await encode('image/webp', 0.84)
+    if (!output || output.type !== 'image/webp') output = await encode('image/jpeg', 0.84)
+    for (const quality of [0.76, 0.68, 0.6]) {
+      if (output && output.size <= 1_350_000) break
+      output = await encode(output?.type === 'image/webp' ? 'image/webp' : 'image/jpeg', quality)
+    }
+    if (output && output.size > 1_350_000) {
+      outputWidth = 1280; outputHeight = 960; canvas.width = outputWidth; canvas.height = outputHeight
+      context.imageSmoothingQuality = 'high'; context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, outputWidth, outputHeight)
+      output = await encode(output?.type === 'image/webp' ? 'image/webp' : 'image/jpeg', 0.68)
+    }
+    if (!output || output.size > 1_500_000) { setError('Could not reduce this image below 1.5 MB. Choose a smaller photo.'); return }
+    await onSave(output)
+  }
+
+  return <div className="modal-scrim image-crop-scrim" role="presentation" onMouseDown={event => event.target === event.currentTarget && !busy && onCancel()}>
+    <section className="modal-card image-crop-dialog" role="dialog" aria-modal="true" aria-labelledby="image-crop-title">
+      <div className="modal-heading"><div><span className="eyebrow">PHOTO OPTIMIZER</span><h2 id="image-crop-title">Crop and resize photo</h2></div><button type="button" className="icon-button" onClick={onCancel} disabled={busy} aria-label="Skip current photo"><X /></button></div>
+      <p className="modal-subtitle">{fileName}. Drag to position the image inside the 4:3 frame; then zoom and crop. We compress it before it reaches the server.</p>
+      <div ref={frameRef} className={`image-crop-frame ${dragging ? 'is-dragging' : ''}`} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+        <img ref={imageRef} src={imageUrl} alt="Crop preview" draggable={false} onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} onError={() => setError('This image could not be opened. Choose another photo.')} style={{ width: imageWidth, height: imageHeight, left: imageLeft, top: imageTop }} />
+        <span className="image-crop-frame-line" aria-hidden="true" />
+      </div>
+      <label className="image-crop-zoom">Zoom <input type="range" min="1" max="3" step="0.01" value={zoom} onChange={event => setZoom(Number(event.target.value))} disabled={busy} /><span>{Math.round(zoom * 100)}%</span></label>
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      <div className="review-actions"><button type="button" className="button button-outline" onClick={onCancel} disabled={busy}>Skip this photo</button><button type="button" className="button button-dark" onClick={() => void cropImage()} disabled={busy || !natural.width}>{busy ? 'Compressing and uploading…' : 'Crop & upload'}</button></div>
+    </section>
   </div>
 }
 
@@ -444,7 +608,7 @@ export function PostMarketplaceAdPage() {
     if (!city?.id) { setError('Select the city/area where the item is listed from the location control first.'); return }
     const rawImages = imageUrls.map(value => value.trim()).filter(Boolean)
     const images = rawImages.map(normalizeDriveImageUrl).filter(Boolean)
-    if (images.length > 20) { setError('Add no more than 20 photos.'); return }
+    if (images.length > MAX_AD_PHOTOS) { setError(`Add no more than ${MAX_AD_PHOTOS} photos.`); return }
     setBusy(true); setError('')
     const listing: MarketplaceAdInput = {
       kind: car ? 'Car' : 'Classified', cityId: city.id, categorySlug, subcategorySlug: subcategorySlug || null,
@@ -467,7 +631,7 @@ export function PostMarketplaceAdPage() {
         {car && <div className="nextdeal-form-fields">{[["Make", make, setMake], ["Model", model, setModel], ["Variant (optional)", variant, setVariant], ["Year", year, setYear], ["Kilometres", kilometres, setKilometres]].map(([label, value, setter]) => <label key={String(label)}>{String(label)}<input required={!String(label).includes('optional')} type={['Year', 'Kilometres'].includes(String(label)) ? 'number' : 'text'} min={String(label) === 'Year' ? '1950' : '0'} max={String(label) === 'Year' ? String(new Date().getFullYear() + 1) : undefined} value={String(value)} onChange={event => (setter as (value: string) => void)(event.target.value)} /></label>)}<label>Fuel<select required value={fuel} onChange={event => setFuel(event.target.value)}><option value="">Choose fuel</option>{['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'].map(value => <option key={value}>{value}</option>)}</select></label><label>Transmission<select required value={transmission} onChange={event => setTransmission(event.target.value)}><option value="">Choose transmission</option><option>Manual</option><option>Automatic</option></select></label></div>}
         {formFields.length > 0 && <div className="nextdeal-form-fields">{formFields.map(field => field.key === 'features' ? <fieldset className="nextdeal-ad-feature-field" key={field.key}><legend>{field.label}</legend><div>{field.options?.map(option => { const chosen = (attributes.features || '').split(',').map(item => item.trim()).filter(Boolean); return <label key={option}><input type="checkbox" checked={chosen.includes(option)} onChange={() => updateAttribute('features', chosen.includes(option) ? chosen.filter(item => item !== option).join(', ') : [...chosen, option].join(', '))} /><span>{option}</span></label> })}</div></fieldset> : <label key={field.key}>{field.label}{field.type === 'select' ? <select value={attributes[field.key] || ''} onChange={event => updateAttribute(field.key, event.target.value)}><option value="">Select {field.label.toLowerCase()}</option>{field.options?.map(option => <option key={option}>{option}</option>)}</select> : <input type={field.type === 'number' ? 'number' : 'text'} min={field.type === 'number' ? 0 : undefined} value={attributes[field.key] || ''} placeholder={field.placeholder} onChange={event => updateAttribute(field.key, event.target.value)} />}</label>)}</div>}
       </div></section>
-      <section className="nextdeal-form-section nextdeal-photo-links"><span className="nextdeal-step">2</span><div className="nextdeal-form-section-body"><h2>Add photos (optional)</h2><p className="muted">Add multiple photos for <strong>any category</strong>. Add a separate link for each image from Google Drive or another public image host.</p><PhotoLinksInput values={imageUrls} onChange={setImageUrls} idPrefix="new-ad-photo" /></div></section>
+      <section className="nextdeal-form-section nextdeal-photo-links"><span className="nextdeal-step">2</span><div className="nextdeal-form-section-body"><h2>Add photos (optional)</h2><p className="muted">Add up to {MAX_AD_PHOTOS} clear photos. Upload several from your device, select multiple from Drive, or paste image links in one place.</p><PhotoLinksInput values={imageUrls} onChange={setImageUrls} idPrefix="new-ad-photo" /></div></section>
       <section className="nextdeal-form-section"><span className="nextdeal-step">3</span><div className="nextdeal-form-section-body"><h2>Describe your ad</h2><label>Ad title<input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="Example: Whirlpool 1.5 ton split AC, good condition" /></label><label>Description<textarea required maxLength={4000} rows={5} value={description} onChange={event => setDescription(event.target.value)} placeholder="Mention condition, age, included accessories and anything a buyer should know." /></label><div className="nextdeal-form-fields"><label>Asking price (₹)<input required type="number" min="0" value={price} onChange={event => setPrice(event.target.value)} placeholder="Enter your price" /></label><label>Area / neighbourhood<input required maxLength={300} value={locationText} onChange={event => setLocationText(event.target.value)} placeholder="Example: Gomti Nagar, Lucknow" /></label></div></div></section>
       <aside className="nextdeal-publish-note"><MapPin size={17} /><span>Posting for <strong>{city?.name || 'no location selected'}</strong>. Buyers can find your ad from other locations too.</span></aside>
       <p className="marketplace-disclaimer">Meet in a safe public place, inspect items before paying, and never share OTPs or banking details in photos or chat.</p>
